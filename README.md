@@ -98,15 +98,7 @@ erDiagram
 *   MongoDB Instance
 *   Redis Server (optional, fallback in memory)
 
-### Setup Environment Variables
-Create `.env` file under the `/backend` folder:
-```env
-PORT=5000
-MONGO_URI=mongodb://localhost:27017/chatmessanger
-JWT_SECRET=premium_jwt_secret_key_12345
-JWT_REFRESH_SECRET=premium_jwt_refresh_secret_key_12345
-GEMINI_API_KEY=your_gemini_api_key
-```
+
 
 ### Installation
 
