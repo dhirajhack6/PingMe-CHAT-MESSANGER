@@ -1,0 +1,175 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                  String        @id @default(uuid())
+  email               String        @unique
+  username            String        @unique
+  displayName         String
+  password            String?
+  avatar              String        @default("")
+  coverImage          String        @default("")
+  bio                 String        @default("")
+  website             String        @default("")
+  location            String        @default("")
+  socialLinks         Json          @default("{\"twitter\":\"\",\"github\":\"\",\"website\":\"\"}")
+  customStatus        String        @default("")
+  onlineStatus        String        @default("offline")
+  lastSeen            DateTime      @default(now())
+  themeColor          String        @default("#8b5cf6")
+  pronouns            String        @default("")
+  verifiedBadge       Boolean       @default(false)
+  isVerified          Boolean       @default(false)
+  verificationToken   String?
+  twoFactorSecret     String?
+  isTwoFactorEnabled  Boolean       @default(false)
+  biometricPublicKeys Json          @default("[]")
+  resetPasswordToken  String?
+  resetPasswordExpires DateTime?
+  privacySettings     Json          @default("{\"whoCanSeeLastSeen\":\"everyone\",\"whoCanSeeProfilePhoto\":\"everyone\",\"whoCanSeeStatus\":\"everyone\",\"whoCanAddMeToGroups\":\"everyone\"}")
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  // Relations
+  sessions            Session[]
+  callsAsHost         Call[]
+  participants        Participant[]
+  messages            Message[]
+  auditLogs           AuditLog[]    @relation("AuditLogsUser")
+  targetAuditLogs     AuditLog[]    @relation("AuditLogsTargetUser")
+
+  // Self-relation many-to-many for blocked users
+  blockedUsers        User[]        @relation("UserBlockedUsers")
+  blockedBy           User[]        @relation("UserBlockedUsers")
+
+  // Many-to-many for Chat archivedBy, mutedBy, joinRequests
+  archivedChats       Chat[]        @relation("ChatArchivedBy")
+  mutedChats          Chat[]        @relation("ChatMutedBy")
+  joinRequestChats    Chat[]        @relation("ChatJoinRequests")
+}
+
+model Chat {
+  id              String        @id @default(uuid())
+  type            String        // 'dm' | 'group' | 'channel' | 'broadcast' | 'community_channel'
+  name            String        @default("")
+  avatar          String        @default("")
+  description     String        @default("")
+  communityId     String?
+  communityName   String        @default("")
+  inviteCode      String?       @unique
+  slowMode        Int           @default(0)
+  approvalSystem  Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  participants    Participant[]
+  messages        Message[]
+  calls           Call[]
+  auditLogs       AuditLog[]
+
+  // Many-to-many relations with User
+  archivedBy      User[]        @relation("ChatArchivedBy")
+  mutedBy         User[]        @relation("ChatMutedBy")
+  joinRequests    User[]        @relation("ChatJoinRequests")
+}
+
+model Participant {
+  id        String   @id @default(uuid())
+  chatId    String
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   @default("member") // 'owner' | 'admin' | 'moderator' | 'member'
+  joinedAt  DateTime @default(now())
+
+  @@unique([chatId, userId])
+}
+
+model Message {
+  id                       String    @id @default(uuid())
+  chatId                   String
+  chat                     Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  senderId                 String
+  sender                   User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content                  String    @default("")
+  type                     String    @default("text") // 'text' | 'image' | 'video' | 'audio' | 'voice' | 'file' | 'poll' | 'location' | 'call'
+  attachments              Json      @default("[]")
+  poll                     Json?
+  location                 Json?
+  reactions                Json      @default("[]")
+  replyToId                String?
+  replyTo                  Message?  @relation("MessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies                  Message[] @relation("MessageReply")
+  forwarded                Boolean   @default(false)
+  edited                   Boolean   @default(false)
+  editHistory              Json      @default("[]")
+  readReceipts             Json      @default("[]")
+  isE2EE                   Boolean   @default(false)
+  encryptionKeyFingerprint String?
+  deletedForEveryone       Boolean   @default(false)
+  deletedForUsers          Json      @default("[]") // list of user ids who deleted this message for themselves
+  disappearingAfter        Int       @default(0)
+  selfDestructAt           DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  auditLogs                AuditLog[]
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId         String
+  deviceName       String   @default("Unknown Device")
+  os               String   @default("Unknown OS")
+  browser          String   @default("Unknown Browser")
+  ipAddress        String   @default("")
+  lastActiveAt     DateTime @default(now())
+  refreshToken     String
+  pushSubscription Json?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, deviceId])
+}
+
+model Call {
+  id           String    @id @default(uuid())
+  chatId       String?
+  chat         Chat?     @relation(fields: [chatId], references: [id], onDelete: SetNull)
+  hostId       String
+  host         User      @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  participants Json      @default("[]") // list of participants: { user: string, joinedAt?: Date, leftAt?: Date, status: string }
+  type         String    @default("voice") // 'voice' | 'video'
+  status       String    @default("ringing") // 'ringing' | 'ongoing' | 'ended' | 'missed'
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  recordingUrl String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model AuditLog {
+  id              String   @id @default(uuid())
+  userId          String?
+  user            User?    @relation("AuditLogsUser", fields: [userId], references: [id], onDelete: SetNull)
+  targetUserId    String?
+  targetUser      User?    @relation("AuditLogsTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetMessageId String?
+  targetMessage   Message? @relation(fields: [targetMessageId], references: [id], onDelete: SetNull)
+  targetChatId    String?
+  targetChat      Chat?    @relation(fields: [targetChatId], references: [id], onDelete: SetNull)
+  action          String
+  reason          String   @default("")
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+}
